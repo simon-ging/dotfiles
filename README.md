@@ -6,7 +6,6 @@ Configs and installers for bash and other software
 
 ```bash
 source /path/to/dotfiles/source.sh
-source /path/to/dotfiles/ssh/sshagent.sh
 ```
 
 ## Tools
