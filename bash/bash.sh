@@ -217,3 +217,7 @@ mdformatrun() {
         mdformat -i 4 "$file" -o "$file"
     done
 }
+
+mp3tagsffprobe() {
+  ffprobe -hide_banner -loglevel error -show_entries format_tags -of default=nw=1 "$1" | cut -c1-500
+}
