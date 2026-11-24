@@ -24,7 +24,7 @@ function get_virtualenv() {
       echo "<"${CONDA_DEFAULT_ENV}"> "
     fi
   else
-    PYTHON_VIRTUALENV="$(basename \"$VIRTUAL_ENV\")"
+    PYTHON_VIRTUALENV="$(basename "$VIRTUAL_ENV")"
     echo "["${PYTHON_VIRTUALENV}"] "
   fi
 }
