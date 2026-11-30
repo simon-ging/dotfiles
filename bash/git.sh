@@ -44,11 +44,17 @@ alias gplm='git pull --no-rebase --no-edit'
 alias ge='git checkout'
 alias gfe='git fetch -p'
 # stops the commit aliases below while a merge or rebase has unresolved files or a changed file
-# still holds conflict markers, which `ga` would otherwise stage and commit. Whitespace errors are
-# no reason to stop, so --check runs with them switched off
+# still holds conflict markers, which `ga` would otherwise stage and commit. An unmerged file edited
+# free of markers counts as resolved, since `ga` marks it so; a missing or binary one does not.
+# Whitespace errors are no reason to stop, so --check runs with them switched off
 function _gnoconflict() {
-  local u m
-  u=$(git ls-files -u) && [ -n "$u" ] && { echo "unresolved: $(git diff --name-only --diff-filter=U | tr '\n' ' ')" >&2; return 1; }
+  local f p u="" m top
+  top=$(git rev-parse --show-toplevel) || return 1
+  while IFS= read -r f; do
+    p="$top/$f"
+    if [ ! -f "$p" ] || grep -qE '^(<<<<<<<|>>>>>>>)( |$)' "$p" || grep -qaP '\x00' "$p"; then u="$u$f "; fi
+  done < <(git diff --name-only --diff-filter=U)
+  [ -n "$u" ] && { echo "unresolved: $u" >&2; return 1; }
   m=$(git -c core.whitespace=-blank-at-eol,-space-before-tab,-indent-with-non-tab,-tab-in-indent,-blank-at-eof,-cr-at-eol diff HEAD --check) || { echo "$m" >&2; return 1; }
 }
 alias gph='_gnoconflict && ga && { git commit -m no-message ; git push ; }'
