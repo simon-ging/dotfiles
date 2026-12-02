@@ -263,6 +263,43 @@ class ShellChecks:
         self.assertEqual(self.sha(self.remote, "simon/a"), concurrent)
         self.assertNotEqual(self.sha(self.wt), self.before)
 
+    def submodule_worktree(self, branch, folder):
+        sub = self.root / "sub.git"
+        self.git(self.root, "init", "--bare", "--initial-branch=main", sub)
+        clone = self.root / "sub clone"
+        self.git(self.root, "clone", sub, clone)
+        self.commit(clone, "lib", "lib\n")
+        self.git(clone, "push", "-u", "origin", "main")
+        wt = self.root / folder
+        self.git(self.repo, "worktree", "add", "--no-track", "-b", branch, wt, "main")
+        self.git(wt, "-c", "protocol.file.allow=always", "submodule", "add", sub, "sub")
+        self.git(wt, "commit", "-m", "add sub")
+        self.git(wt, "push", "-u", "origin", branch)
+        self.git(self.repo, "push", "origin", "--delete", branch)
+        return wt
+
+    def run_prune(self):
+        return self.shell(
+            f"source {shlex.quote(str(SCRIPTS / 'git.sh'))}\necho y | gitprunebranches"
+        )
+
+    def test_prune_removes_worktree_with_submodule(self):
+        wt = self.submodule_worktree("simon/s", "s worktree")
+        result = self.run_prune()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(wt.exists(), result.stdout + result.stderr)
+        self.assertEqual(
+            self.git(self.repo, "branch", "--list", "simon/s").stdout.strip(), ""
+        )
+
+    def test_prune_skips_worktree_with_unpushed_submodule_commit(self):
+        wt = self.submodule_worktree("simon/s", "s worktree")
+        self.commit(wt / "sub", "local", "only here\n")
+        self.git(wt, "commit", "-am", "bump sub")
+        result = self.run_prune()
+        self.assertIn("submodule commits on no remote", result.stdout)
+        self.assertTrue(wt.exists())
+
     def test_archwhich_function_alias_builtin_and_missing(self):
         source = f"source {shlex.quote(str(SCRIPTS / 'arch.sh'))}\nsource {shlex.quote(str(SCRIPTS / 'git.sh'))}\n"
         result = self.shell(source + "archwhich gitprunebranches")

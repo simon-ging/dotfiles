@@ -86,6 +86,29 @@ function gitpullall() {
 }
 
 
+function _gitsubmoduleunpushed() {
+  # print the submodules of worktree $1 that hold commits on no remote of their own
+  git -C "$1" submodule foreach --quiet --recursive \
+    '[ "$(git rev-list --count HEAD --branches --not --remotes)" = 0 ] || echo "$displaypath"'
+}
+
+function _gitremoveworktree() {
+  # git worktree remove refuses any worktree with checked-out submodules, even with --force:
+  # deinit them and drop their repositories in the worktree's git dir first. the caller has
+  # checked that the worktree is clean and its submodules hold no commits on no remote.
+  local main=$1 wt=$2 gitdir
+  gitdir=$(git -C "$wt" rev-parse --absolute-git-dir) || return 1
+  if [[ "$gitdir" != "$(git -C "$main" rev-parse --absolute-git-dir)/worktrees/"* ]]; then
+    echo "not a linked worktree: $wt" >&2
+    return 1
+  fi
+  if [[ -d "$gitdir/modules" ]]; then
+    git -C "$wt" submodule deinit --all --quiet || return 1
+    rm -rf -- "$gitdir/modules" || return 1
+  fi
+  git -C "$main" worktree remove "$wt"
+}
+
 function gitprunebranches() {
   # list local branches whose name exists on no remote, then after a y remove their worktrees
   # and delete them. skips branches checked out in the main worktree or in a worktree with
@@ -102,6 +125,8 @@ function gitprunebranches() {
       skipped+="$b (checked out in the main worktree)"$'\n'
     elif [[ -n "$wt" && -n "$(git -C "$wt" status --porcelain)" ]]; then
       skipped+="$b (changes or untracked files in $wt)"$'\n'
+    elif [[ -n "$wt" && -n "$(_gitsubmoduleunpushed "$wt")" ]]; then
+      skipped+="$b (submodule commits on no remote in $wt)"$'\n'
     else
       todo+="$b"$'\n'
       listing+="$(printf "%4s %s" "$(git rev-list --count "$b" --not --remotes)" "$(git branch -vv --list "$b")")"$'\n'
@@ -124,7 +149,7 @@ function gitprunebranches() {
   for b in $(printf "%s" "$todo"); do
     wt=$(_gitbranchworktree "$main" "$b")
     if [[ -n "$wt" ]]; then
-      git -C "$main" worktree remove "$wt" && echo "Removed worktree $wt"
+      _gitremoveworktree "$main" "$wt" && echo "Removed worktree $wt"
     fi
   done
   printf "%s" "$todo" | xargs git -C "$main" branch -D
@@ -342,9 +367,7 @@ function gitlastchange() {
   if [[ $# -lt 1 ]]; then
     echo "Usage: [filename]"
     return 1
-  fi  
+  fi
   file="$1"
   git diff $(git rev-list -n 1 HEAD -- $file)^ -- $file
 }
-
-
